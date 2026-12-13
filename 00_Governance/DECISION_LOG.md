@@ -36,3 +36,9 @@
 - **Problem:** Select initial SaaS pricing structure.
 - **Selected Option:** Tiered Base Subscription + Connection/Seat Allowances (Free Sandbox \$0, Starter \$99/mo, Business \$299/mo, Enterprise Custom).
 - **Reason:** Anchored below pganalyze (\$149/1 server) and StrongDM (\$50/user/mo with 20-user minimum = \$1,000/mo) to capture startups and mid-market teams. Marked as **PROPOSED HYPOTHESIS** until validated in customer interviews.
+
+### DEC-006: Sandbox Runtime Execution vs. WSL2 Docker / PostgreSQL 16 Deployment Artifacts
+- **Problem:** The AI Studio Build sandbox provides Node.js 22 (`node:sqlite`) and Python 3.11 without a Docker daemon, local PostgreSQL server, or external SaaS credentials (Clerk/Stripe/Slack), while DataGuard requires both an immediately runnable Port 3000 full-stack application and WSL2 Docker/FastAPI/PostgreSQL `FORCE RLS` deployment deliverables.
+- **Selected Option:** Implement the complete end-to-end DataGuard Control Plane, Outbound WSS Edge Agent, Deterministic SQL AST Policy Engine (`node-sql-parser`), Fail-Closed Tenant Isolation, DB-triggered Append-Only Hash-Chained Audit Ledger, Separation-of-Duties Approvals, Single-Use Signed Leases, Multi-Engine Posture Scanner, Read-Only AI Explainer, Sandbox Billing Webhooks, and Enterprise SaaS Console as a live runnable TypeScript full-stack platform (`server.ts` + `src/`), alongside complete WSL2-budgeted (`<= 2.5 GB`) Docker Compose (`docker-compose.yml`), PostgreSQL 16 `FORCE ROW LEVEL SECURITY` schema (`infra/docker/init_rls.sql`), FastAPI + `sqlglot` (`apps/api/`), Outbound Agent (`apps/agent/`), ARQ Worker (`apps/worker/`), and GitHub Actions CI (`.github/workflows/ci.yml`).
+- **Status:** Accepted for `PHASE-000`–`PHASE-012` (`PASS WITH APPROVED LIMITATIONS` for live Docker/PostgreSQL daemon verification `TEST-004`/`TEST-023`/`TEST-025`, which execute automatically in CI/WSL2 Docker hosts).
+

@@ -1,0 +1,12 @@
+# Canonical Standalone Outbound-Only DataGuard Edge Agent (ADR-001 / Phase 4)
+# Zero exposed/listening ports. Database credentials stay strictly in container env vars.
+FROM node:22-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json ./
+COPY src/agent ./src/agent
+COPY src/server/security.ts src/server/types.ts ./src/server/
+USER node
+ENV NODE_ENV=production
+CMD ["npm", "run", "agent:start"]

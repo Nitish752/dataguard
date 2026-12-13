@@ -1,0 +1,20 @@
+# DataGuard — Phase Exit & Release Gates
+
+- **Document Status:** ACTIVE (Phase 0 Baseline)
+- **Owner:** Technical Project Manager / Principal Architect
+- **Last Verified:** 2026-12-12
+- **Related Documents:** [MASTER_ROADMAP.md](./MASTER_ROADMAP.md) · [DEFINITION_OF_DONE.md](../09-project-management/DEFINITION_OF_DONE.md)
+
+| Gate ID | Phase | Mandatory Exit Criteria (All Must Be Evidenced) | Required Artifacts | Status |
+|---|---|---|---|---|
+| `GATE-P0` | Phase 0 | Live repo & audit revalidated; `docs/` system complete with zero empty stubs; Phase 0–10 backlog & traceability matrix audited; ADRs drafted; Phase 1 spec ready; owner grants `APPROVE PHASE 1`. | `docs/05-implementation/PHASE_00/PHASE_COMPLETION_REPORT.md`, `docs/05-implementation/PHASE_01/PHASE_01_IMPLEMENTATION_SPEC.md`, `docs/08-evidence/TEST_REPORTS/PHASE_00_BASELINE_VERIFICATION.md` | **READY FOR OWNER APPROVAL** |
+| `GATE-P1` | Phase 1 | All 5 critical vulnerabilities (`FND-001`–`FND-005`) remediated; negative security tests for WS hijacking, SQL literal tampering, unsigned Stripe webhook, dev auth fail-closed, and tenant data-plane isolation all PASS; `npm run lint` & `npm run build` green. | Phase 1 Completion Report + Vitest report | PENDING |
+| `GATE-P2` | Phase 2 | PostgreSQL 16 migrations applied; `FORCE RLS` verified on ALL tenant tables under `dataguard_app` (`NOBYPASSRLS`); connection-pool cross-tenant isolation & restart persistence tests PASS on live PG 16 (WSL2/CI). | Phase 2 Completion Report + live PG RLS test log | PENDING |
+| `GATE-P3` | Phase 3 | Tautology, dangerous function, and `$$` dollar-quoting bypasses closed; >= 250 diverse golden SQL corpus queries executed with 0 missed CRITICAL bypasses; precision, recall, and false-positive rate documented. | Phase 3 Completion Report + Golden Corpus Evaluation Report | PENDING |
+| `GATE-P4` | Phase 4 | Standalone edge agent runs outside Control Plane process; real PostgreSQL and MySQL adapters execute `dg_read` & approved `dg_write` queries with native `statement_timeout`, `lock_timeout`, and `max_rows` streaming verified against real DBs. | Phase 4 Completion Report + live PG/MySQL execution logs | PENDING |
+| `GATE-P5` | Phase 5 | Approval & agent revocation functional; concurrent lease execution race test passes (1 success, N-1 `409`); full-field audit hash preimage & positive tamper-detection test passes; security denials logged; CSV export formula-safe. | Phase 5 Completion Report + concurrency & audit tamper logs | PENDING |
+| `GATE-P6` | Phase 6 | Real `@modelcontextprotocol/sdk` server passes real MCP client handshake on Streamable HTTP & `stdio`; exact 5 governed tools wired to shared backend services; >= 25 MCP security & prompt-injection tests PASS. | Phase 6 Completion Report + MCP security test report | PENDING |
+| `GATE-P7` | Phase 7 | JWT `alg`/`iss`/`aud`/revocation/live DB membership enforced; auth/pairing rate limits active; full 5-role endpoint RBAC matrix passes; real read-only PG & MySQL posture checks verified with honest labeling of unavailable checks. | Phase 7 Completion Report + RBAC & posture test logs | PENDING |
+| `GATE-P8` | Phase 8 | Zero Critical/High runtime CVEs; unified lockfile & reproducible Docker/CI builds pass; bounded caches & graceful shutdown verified; Prometheus `/metrics` & OpenTelemetry trace correlation verified. | Phase 8 Completion Report + clean dependency audit + CI build log | PENDING |
+| `GATE-P9` | Phase 9 | >= 100 distinct automated security tests PASS; Playwright E2E suite green; real API p95 (`<=150ms` target) & Docker RSS (`<=2.5GB` target) benchmark reports archived; independent security review confirms 0 open Critical/High findings. | Phase 9 Completion Report + Release Candidate Report | PENDING |
+| `GATE-P10` | Phase 10 | Owner-approved production hosting provisioned; TLS/WSS, PG 16, secrets, backup/restore drill, migrations, and live smoke tests verified; explicit owner release sign-off recorded. | Production Release Report + owner sign-off | PENDING (Explicit Hold) |

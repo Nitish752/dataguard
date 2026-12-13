@@ -1,0 +1,23 @@
+# DataGuard — STRIDE Threat Model
+
+- **Document Status:** ACTIVE (Phase 0 Baseline)
+- **Owner:** Application Security Lead
+- **Last Verified:** 2026-12-12
+- **Related Documents:** [TRUST_BOUNDARIES.md](./TRUST_BOUNDARIES.md) · [SECURITY_RISK_REGISTER.md](../01-audit/SECURITY_RISK_REGISTER.md) · [SECURITY_TEST_PLAN.md](../06-testing/SECURITY_TEST_PLAN.md)
+
+## 1. STRIDE Analysis Mapped to Controls & Tests
+
+| Threat ID | STRIDE | Target Boundary | Attack Scenario | Baseline Status | Planned Control | Verification Test IDs |
+|---|---|---|---|---|---|---|
+| `TM-001` | **Spoofing** | `TB-04` | Attacker connects to `/api/v1/agent/ws` and sends `register_existing` with stolen/guessed `agent_id` | **VULNERABLE (`FND-001`)** | Require persistent `agent_secret` verified against `agents.token_hash` via `timingSafeEqual`; close unauthenticated frames with `4001` | `SEC-TEST-WS-01`, `SEC-TEST-WS-02` |
+| `TM-002` | **Tampering** | `TB-04` | Attacker modifies `payload.sql` literals inside an approved lease while leaving literal-stripped `ast_hash` intact | **VULNERABLE (`FND-002`)** | Bind `sql_sha256 = sha256(exact_sql)` + `dialect` + `requester_id` + `approver_ids` + `nonce` in HMAC; agent re-hashes `payload.sql` before execution | `SEC-TEST-LEASE-01`, `SEC-TEST-LEASE-02` |
+| `TM-003` | **Spoofing** | `TB-03` | Attacker sends unauthenticated POST to `/api/v1/billing/webhooks/stripe` to grant `enterprise` tier to arbitrary `org_id` | **VULNERABLE (`FND-003`)** | Verify raw-body `Stripe-Signature` HMAC-SHA256 + timestamp window; reject with `401` if invalid or secret unconfigured | `SEC-TEST-STRIPE-01`, `SEC-TEST-STRIPE-02` |
+| `TM-004` | **Info Disclosure / Tampering** | `TB-07` | Tenant A executes SQL write in sandbox and modifies/reads Tenant B rows on shared `:memory:` adapter | **VULNERABLE (`FND-004`)** | Isolate sandbox adapter per `(org_id, target_id)` in Phase 1; separate customer DB connections in Phase 4 | `SEC-TEST-TENANT-04` |
+| `TM-005` | **Elevation of Privilege** | `TB-01` | Production Docker container omits `ENV=production`, enabling `/api/v1/auth/dev-session` `owner` token minting | **VULNERABLE (`FND-005`)** | Default `envMode` to fail-closed `'production'`; require explicit `ENABLE_DEV_PERSONAS=true` AND `NODE_ENV !== 'production'` | `SEC-TEST-AUTH-01`, `SEC-TEST-AUTH-02` |
+| `TM-006` | **Info Disclosure** | `TB-05` | Buggy SQL query or pooled PG connection leaks another tenant's rows from `organizations`, `users`, or `query_requests` | **UNVERIFIED / PARTIAL (`FND-006`)** | `FORCE ROW LEVEL SECURITY` on ALL tables including `organizations`/`users`/`execution_leases`/`pairing_tokens`; `SET LOCAL` inside transaction; live PG pool tests | `PG-RLS-01`..`PG-RLS-08` |
+| `TM-007` | **Tampering / EoP** | `TB-01` / `TB-02` | Malicious SQL uses `DELETE FROM t WHERE 2>1`, `WHERE id=id`, `pg_read_file('/etc/passwd')`, `dblink(...)`, or `$$` dollar quotes to bypass `CRITICAL` block | **VULNERABLE (`FND-007`)** | Hardened AST tautology detector, dangerous function denylist, `$$` tokenizer, fail-closed parser, 250+ golden corpus | `SQL-CORPUS-01`..`SQL-CORPUS-06` |
+| `TM-008` | **Denial of Service** | `TB-06` | Recursive CTE (`WITH RECURSIVE ...`) or massive `SELECT` hangs Node event loop or OOMs agent | **VULNERABLE (`FND-008`)** | Standalone agent with real PG/MySQL native `statement_timeout`, `lock_timeout`, and streaming `max_rows` | `AGENT-EXEC-03`, `AGENT-EXEC-04` |
+| `TM-009` | **Elevation of Privilege** | `TB-02` | Prompt injection embedded in customer DB column instructs AI agent to run `DROP TABLE` or exfiltrate another tenant's data via MCP | **MISSING (`FND-011`)** | MCP server enforces server-side auth, tenant scoping, AST policy, human approval for writes, lease verification, and output truncation | `MCP-SEC-01`..`MCP-SEC-25` |
+| `TM-010` | **Repudiation** | `TB-05` | Compromised admin alters `rows_affected` or `metadata_json` in `audit_events`, or brute-force/403 attempts go unlogged | **VULNERABLE (`FND-010`)** | Full-field hash preimage, PG append-only trigger + `REVOKE UPDATE/DELETE`, log security denials, positive tamper test | `AUDIT-01`..`AUDIT-06` |
+| `TM-011` | **Spoofing / DoS** | `TB-01` | Brute-force `/auth/login`, revoked user reuses valid JWT, `alg:none` header forgery, or `zod` memory exhaustion payload | **VULNERABLE (`FND-009`)** | Per-endpoint rate limits, strict JWT `alg === 'HS256'` + `iss`/`aud` + revocation list + live DB membership check, upgrade `zod` | `AUTH-HARDEN-01`..`AUTH-HARDEN-08` |
+| `TM-012` | **SSRF** | `TB-01` | Admin registers `169.254.169.254` or `postgresql://user:pass@host/db` as target host label | **MITIGATED** | Retain and expand `validateTargetHostLabel()` + never connect from Control Plane | `TEST-019` |

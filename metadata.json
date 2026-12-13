@@ -1,0 +1,5 @@
+{
+  "name": "DataGuard",
+  "description": "Commercial multi-tenant B2B SaaS platform for secure database operations with deterministic SQL AST risk governance, separation-of-duties approvals, outbound-only edge agents, and tamper-evident hash-chained audit trails.",
+  "requestFramePermissions": []
+}

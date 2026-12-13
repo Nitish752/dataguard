@@ -1,0 +1,144 @@
+name: DataGuard CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  control-plane-web-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  postgres-rls-and-adapters:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dataguard_admin
+          POSTGRES_PASSWORD: ci_ephemeral_password
+          POSTGRES_DB: dataguard
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dataguard_admin -d dataguard"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_mysql_root_password
+          MYSQL_DATABASE: dataguard_target
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci_mysql_root_password"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Apply PostgreSQL 16 FORCE RLS Migrations
+        env:
+          DATABASE_ADMIN_URL: postgresql://dataguard_admin:ci_ephemeral_password@127.0.0.1:5432/dataguard
+          POSTGRES_APP_PASSWORD: ci_app_password
+        run: npm run db:migrate
+      - name: Provision Least-Privilege Target DB Roles (PG 16 & MySQL 8)
+        env:
+          PG_ADMIN_URL: postgresql://dataguard_admin:ci_ephemeral_password@127.0.0.1:5432/dataguard
+          PG_TARGET_ADMIN_URL: postgresql://dataguard_admin:ci_ephemeral_password@127.0.0.1:5432/dataguard_target
+          MYSQL_ROOT_URL: mysql://root:ci_mysql_root_password@127.0.0.1:3306/dataguard_target
+          CI_PG_READ_PW: ci_pg_read_password
+          CI_PG_WRITE_PW: ci_pg_write_password
+          CI_MYSQL_READ_PW: ci_mysql_read_password
+          CI_MYSQL_WRITE_PW: ci_mysql_write_password
+        run: |
+          node --input-type=module -e '
+            import pg from "pg";
+            import mysql from "mysql2/promise";
+
+            const pgAdmin = new pg.Client({ connectionString: process.env.PG_ADMIN_URL });
+            await pgAdmin.connect();
+            try {
+              const exists = await pgAdmin.query("SELECT 1 FROM pg_database WHERE datname = $1", ["dataguard_target"]);
+              if (exists.rowCount === 0) {
+                await pgAdmin.query("CREATE DATABASE dataguard_target");
+              }
+            } finally {
+              await pgAdmin.end();
+            }
+
+            const pgTarget = new pg.Client({ connectionString: process.env.PG_TARGET_ADMIN_URL });
+            await pgTarget.connect();
+            try {
+              await pgTarget.query("BEGIN");
+              await pgTarget.query("SELECT set_config($1, $2, true)", ["dg.tmp_read_pw", process.env.CI_PG_READ_PW]);
+              await pgTarget.query("SELECT set_config($1, $2, true)", ["dg.tmp_write_pw", process.env.CI_PG_WRITE_PW]);
+              await pgTarget.query(`
+                DO $$
+                BEGIN
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''dg_read'\'') THEN
+                    EXECUTE format('\''CREATE ROLE dg_read LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L'\'', current_setting('\''dg.tmp_read_pw'\''));
+                  ELSE
+                    EXECUTE format('\''ALTER ROLE dg_read WITH PASSWORD %L'\'', current_setting('\''dg.tmp_read_pw'\''));
+                  END IF;
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''dg_write'\'') THEN
+                    EXECUTE format('\''CREATE ROLE dg_write LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L'\'', current_setting('\''dg.tmp_write_pw'\''));
+                  ELSE
+                    EXECUTE format('\''ALTER ROLE dg_write WITH PASSWORD %L'\'', current_setting('\''dg.tmp_write_pw'\''));
+                  END IF;
+                END
+                $$;
+              `);
+              await pgTarget.query("GRANT CONNECT ON DATABASE dataguard_target TO dg_read, dg_write");
+              await pgTarget.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+              await pgTarget.query("GRANT USAGE ON SCHEMA public TO dg_read, dg_write");
+              await pgTarget.query("CREATE TABLE IF NOT EXISTS sample_invoices (id SERIAL PRIMARY KEY, amount_cents INT NOT NULL)");
+              await pgTarget.query("GRANT SELECT ON ALL TABLES IN SCHEMA public TO dg_read");
+              await pgTarget.query("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dg_write");
+              await pgTarget.query("COMMIT");
+            } catch (err) {
+              await pgTarget.query("ROLLBACK");
+              throw err;
+            } finally {
+              await pgTarget.end();
+            }
+
+            const mysqlConn = await mysql.createConnection(process.env.MYSQL_ROOT_URL);
+            try {
+              await mysqlConn.query("CREATE TABLE IF NOT EXISTS sample_payments (id INT AUTO_INCREMENT PRIMARY KEY, amount_cents INT NOT NULL)");
+              await mysqlConn.query("CREATE USER IF NOT EXISTS '\''dg_read'\''@'\''%'\'' IDENTIFIED BY ?", [process.env.CI_MYSQL_READ_PW]);
+              await mysqlConn.query("CREATE USER IF NOT EXISTS '\''dg_write'\''@'\''%'\'' IDENTIFIED BY ?", [process.env.CI_MYSQL_WRITE_PW]);
+              await mysqlConn.query("GRANT SELECT ON dataguard_target.* TO '\''dg_read'\''@'\''%'\''");
+              await mysqlConn.query("GRANT SELECT, INSERT, UPDATE, DELETE ON dataguard_target.* TO '\''dg_write'\''@'\''%'\''");
+              await mysqlConn.query("FLUSH PRIVILEGES");
+            } finally {
+              await mysqlConn.end();
+            }
+          '
+      - name: Run Live PostgreSQL 16 FORCE RLS & Live Adapter Suites
+        env:
+          DATABASE_ADMIN_URL: postgresql://dataguard_admin:ci_ephemeral_password@127.0.0.1:5432/dataguard
+          DATABASE_URL: postgresql://dataguard_app:ci_app_password@127.0.0.1:5432/dataguard
+          DG_TEST_PG_READ_DSN: postgresql://dg_read:ci_pg_read_password@127.0.0.1:5432/dataguard_target
+          DG_TEST_PG_WRITE_DSN: postgresql://dg_write:ci_pg_write_password@127.0.0.1:5432/dataguard_target
+          DG_TEST_MYSQL_READ_DSN: mysql://dg_read:ci_mysql_read_password@127.0.0.1:3306/dataguard_target
+          DG_TEST_MYSQL_WRITE_DSN: mysql://dg_write:ci_mysql_write_password@127.0.0.1:3306/dataguard_target
+        run: npx vitest run tests/pg.rls.test.ts tests/agent.adapters.test.ts --reporter=verbose

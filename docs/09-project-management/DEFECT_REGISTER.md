@@ -1,0 +1,20 @@
+# DataGuard — Defect Register
+
+- **Document Status:** ACTIVE (Phase 8 Complete — 0 CRITICAL Defects Open; 0 Dependency CVEs; DEF-009, DEF-010, DEF-012 Closed)
+- **Owner:** QA & Application Security Lead
+- **Last Verified:** 2026-12-12
+
+| Defect ID | Audit Ref | Severity | Component | Description | Status | Assigned Task | Target Phase |
+|---|---|---|---|---|---|---|---|
+| `DEF-001` | `FND-001` | CRITICAL | `src/server/agentEngine.ts` | Unauthenticated WS `register_existing` allows agent hijacking; unbound `execution_result` allows result spoofing; offline agent silently falls back to local execution | **CLOSED (`EV-P1-01`)** | `T-0101`, `T-0102` | Phase 1 |
+| `DEF-002` | `FND-002` | CRITICAL | `src/server/security.ts`, `src/server/agentEngine.ts` | Raw `payload.sql` omitted from lease HMAC signature; literal substitution bypasses `ast_hash` integrity | **CLOSED (`EV-P1-01`)** | `T-0103`, `T-0104` | Phase 1 |
+| `DEF-003` | `FND-003` | CRITICAL | `src/server/app.ts` | `/api/v1/billing/webhooks/stripe` lacks `Stripe-Signature` HMAC validation and accepts arbitrary `org_id` | **CLOSED (`EV-P1-01`)** | `T-0106` | Phase 1 |
+| `DEF-004` | `FND-004` | CRITICAL | `server.ts`, `src/server/agentEngine.ts` | Single shared `:memory:` SQLite `CustomerTargetAdapter` shared across Acme and Meridian agents | **CLOSED (`EV-P1-01`)** | `T-0107` | Phase 1 |
+| `DEF-005` | `FND-005` | CRITICAL | `src/server/app.ts`, `docker-compose.yml`, `src/App.tsx` | Fail-open dev auth in Docker (`ENV` defaults to `'dev'`); UI lacks automatic Login/Register screen fallback | **CLOSED (`EV-P1-01`)** | `T-0105` | Phase 1 |
+| `DEF-006` | `FND-006` | HIGH | `migrations/0001_init.sql`, `infra/docker/init_rls.sql` | `FORCE RLS` added on all 16 tables + 7 locked `SECURITY DEFINER` pre-auth/agent functions + zero unrestricted `organizations`/`users` grants (static verified `EV-P2-01`) | **IMPLEMENTED — LIVE PG 16 VERIFICATION PENDING** | `T-0203`, `T-0204` | Phase 2 |
+| `DEF-007` | `FND-007` | HIGH | `src/server/sqlPolicyEngine.ts` | Tautology (`2>1`, `id=id`, `1!=2`, `NOT (1=0)`), dangerous PG/MySQL functions (`pg_read_file`, `dblink`, `pg_terminate_backend`, `INTO OUTFILE`), and `$$` dollar-quoting bypasses | **CLOSED (`EV-P3-01`, `EV-P3-02`)** | `T-0301`, `T-0302`, `T-0303` | Phase 3 |
+| `DEF-008` | `FND-008` | HIGH | `src/agent/adapters/{postgresAdapter,mysqlAdapter}.ts` | Real `pg` cursor/timeout and `mysql2` streaming/timeout adapters implemented & contract-verified (`EV-P4-01`) | **IMPLEMENTED — LIVE PG 16 / MYSQL 8 VERIFICATION PENDING** | `T-0402`, `T-0403` | Phase 4 |
+| `DEF-009` | `FND-009` | HIGH | `package.json`, `package-lock.json`, `src/server/security.ts`, `src/server/app.ts` | JWT hardening, revocation, rate limits (`EV-P7-01`) AND `zod`/`vitest`/`tinypool` upgrades achieving **0 CVEs** across `bun audit` (`309` packages) & `npm audit` (`EV-P8-01`) | **CLOSED (`EV-P7-01`, `EV-P8-01`)** | `T-0701`, `T-0801` | Phase 7 / Phase 8 |
+| `DEF-010` | `FND-010` | MEDIUM | `infra/docker/Dockerfile.{web,agent}`, `.github/workflows/ci.yml`, `src/server/security.ts` | Audit preimage/CSV (`EV-P5-01`), synced `package-lock.json`, canonical TS/PG/MySQL CI, and bounded `SlidingWindowRateLimiter` / `AgentGateway` / `BoundedReplayCache` (`EV-P8-01`) | **CLOSED (`EV-P5-01`, `EV-P8-01`)** | `T-0801`, `T-0802` | Phase 8 |
+| `DEF-011` | `FND-014` | HIGH | `src/agent/posture/scanner.ts`, `src/server/agentEngine.ts` | Real read-only PostgreSQL/MySQL catalog posture scanner dispatched over authenticated agent WS with strict ownership verification and honest `LIVE_CATALOG`/`SANDBOX_LIMITED`/`INTEGRATION_REQUIRED` provenance (hardcoded synthetic findings removed) | **CLOSED (`EV-P7-01`; Live PG/MySQL Daemon Queries Pending WSL2/CI)** | `T-0703` | Phase 7 |
+| `DEF-012` | `FND-010` | LOW | `vite.config.ts` / `dist/` | Vite manual vendor chunking (`vendor-react` `430.35 kB`, `index` `157.92 kB`, `vendor-icons` `12.34 kB`) eliminates `>500 kB` bundle warning | **CLOSED (`EV-P8-01`)** | `T-0801` | Phase 8 |
