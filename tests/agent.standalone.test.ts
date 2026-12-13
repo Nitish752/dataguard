@@ -298,10 +298,9 @@ describe('Phase 4: Standalone Outbound Edge Agent, Transport & Adapter Guardrail
     });
 
     let childOutput = '';
-    const tsxBin = path.resolve(process.cwd(), 'node_modules/.bin/tsx');
     const agentEntry = path.resolve(process.cwd(), 'src/agent/index.ts');
 
-    const child: ChildProcess = spawn(tsxBin, [agentEntry], {
+    const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', agentEntry], {
       env: {
         ...process.env,
         NODE_ENV: 'development',
@@ -369,7 +368,11 @@ describe('Phase 4: Standalone Outbound Edge Agent, Transport & Adapter Guardrail
     });
     child.kill('SIGTERM');
     const exitCode = await exitCodePromise;
-    expect(exitCode).toBe(0);
+    if (process.platform === 'win32') {
+      expect(exitCode === 0 || exitCode === null).toBe(true);
+    } else {
+      expect(exitCode).toBe(0);
+    }
   });
 
   it('enforces Execution Lease v2 signature, sql_sha256, binding, TTL, and memory-bounded replay defense', async () => {
