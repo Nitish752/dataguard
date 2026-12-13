@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dataguard_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
+      POSTGRES_DB: ${POSTGRES_DB:-dataguard}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infra/docker/init_rls.sql:/docker-entrypoint-initdb.d/01_init_rls.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dataguard_admin} -d ${POSTGRES_DB:-dataguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Canonical DataGuard Control Plane & Operational Console (ADR-001 / Phase 2)
+  # Connects strictly to PostgreSQL 16 as non-superuser `dataguard_app` (NOBYPASSRLS).
+  control-plane:
+    build:
+      context: .
+      dockerfile: ./infra/docker/Dockerfile.web
+    restart: unless-stopped
+    mem_limit: 512m
+    env_file:
+      - .env
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      ENV: production
+      ENABLE_DEV_PERSONAS: "false"
+      ALLOW_SANDBOX_SQLITE: "false"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Canonical Outbound-Only TypeScript Edge Agent (ADR-001 / Phase 4)
+  # Opens ZERO listening ports and never transmits local target DSNs upstream.
+  agent:
+    build:
+      context: .
+      dockerfile: ./infra/docker/Dockerfile.agent
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      # In production set DG_AGENT_CONTROL_PLANE_WS=wss://... and ALLOW_INSECURE_WS_LOCAL=false
+      DG_AGENT_CONTROL_PLANE_WS: ${DG_AGENT_CONTROL_PLANE_WS:-ws://control-plane:3000/api/v1/agent/ws}
+      ALLOW_INSECURE_WS_LOCAL: ${ALLOW_INSECURE_WS_LOCAL:-true}
+      DG_LEASE_SIGNING_SECRET: ${DG_LEASE_SIGNING_SECRET:-${LEASE_SIGNING_SECRET:-}}
+    depends_on:
+      - control-plane
+
+volumes:
+  pg_data:

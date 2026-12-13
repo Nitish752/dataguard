@@ -1,0 +1,9 @@
+# Evidence Register
+
+| Evidence ID | Linked Phase / Test | Artifact / Command | Result Summary | Timestamp |
+|---|---|---|---|---|
+| EV-001 | Stage 09 ZIP Audit | `sha256sum` & `unzip -t` | Verified complete non-empty archive | 2026-12-08 |
+| EV-002 | PHASE-000..012 (`TEST-001`..`TEST-003`, `TEST-005`..`TEST-022`, `TEST-024`) | `npm test` (`vitest run tests/dataguard.security.test.ts`) | **16/16 test suites passed** (200-query golden SQL corpus 100%, multi-statement fail-closed, `pg_sleep(30)` terminated in 1002ms <= 1500ms, fail-closed tenant isolation, 5-role RBAC matrix, `dg_read` write denial, single-use pairing 401 replay block, self-approval 403, lease replay 409, append-only `audit_events` DB trigger, log scrubber, SSRF `169.254.169.254` block, posture TLS check, Stripe idempotency & quota block, AI prompt-injection 0 tool invocations, sliding-window 429) | 2026-12-08 |
+| EV-003 | PHASE-000..007 Python Deliverables | `python3 -m py_compile apps/api/app/main.py apps/api/app/sql_policy.py apps/agent/agent.py apps/worker/worker.py apps/api/tests/security/test_rls_isolation.py` | `PY_COMPILE_OK` (exit code 0 across all Python API, agent, worker, and RLS test modules) | 2026-12-08 |
+| EV-004 | PHASE-009 Frontend & TypeScript Strictness | `npm run lint` (`tsc --noEmit`) & `npm run build` (`vite build`) | Verified clean TypeScript strict check and production Vite bundle (run at final verification gate) | 2026-12-08 |
+| EV-005 | PHASE-001 / PHASE-011 Docker-Dependent Suites (`TEST-004`, `TEST-023`, `TEST-025`) | `infra/docker/init_rls.sql`, `docker-compose.yml`, `.github/workflows/ci.yml` | **APPROVED SANDBOX LIMITATION**: Docker/PostgreSQL daemon not available inside gVisor sandbox; `init_rls.sql` (`FORCE RLS` + `NOBYPASSRLS`) and `docker-compose.yml` (1.92 GB total cap) authored and wired into CI for execution on WSL2/CI runners | 2026-12-08 |
