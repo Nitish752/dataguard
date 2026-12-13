@@ -104,7 +104,7 @@ describe.skipIf(!mysqlReadDsn)('Phase 4 Live MySQL 8 Execution Adapter (AGENT-EX
 
   it('AGENT-EXEC-06: blocks writes inside dg_read READ ONLY transaction and enforces max_execution_time', async () => {
     const roRes = await adapter.execute({
-      sql: 'CREATE TEMPORARY TABLE should_fail_ro (id INT)',
+      sql: 'CREATE TABLE should_fail_ro (id INT)',
       dialect: 'mysql',
       roleType: 'read',
       timeoutMs: 5000,
